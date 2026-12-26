@@ -1,0 +1,19 @@
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: macos-15
+    steps:
+      - name: Install from this tap and run the formula test
+        run: |
+          brew tap chiltuipa/tap "https://github.com/${GITHUB_REPOSITORY}"
+          brew install chiltuipa/tap/chiltuipa
+          brew test chiltuipa/tap/chiltuipa
+          chiltuipa --version
+          codesign --verify --strict --verbose=2 "$(brew --prefix)/bin/chiltuipa"
+          spctl --assess --type execute --verbose=2 "$(brew --prefix)/bin/chiltuipa" || true
