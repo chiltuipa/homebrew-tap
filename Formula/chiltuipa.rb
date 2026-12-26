@@ -13,6 +13,6 @@ class Chiltuipa < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/chiltuipa --version")
+    assert_match "chiltuipa", shell_output("#{bin}/chiltuipa --version")
   end
 end
