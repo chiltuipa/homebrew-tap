@@ -48,7 +48,7 @@ jobs:
           brew test chiltuipa/tap/chiltuipa
           chiltuipa --version | grep -F "chiltuipa ${{ steps.rel.outputs.ver }}"
           codesign --verify --strict --verbose=2 "$(brew --prefix)/bin/chiltuipa"
-          spctl --assess --type execute --verbose=2 "$(brew --prefix)/bin/chiltuipa"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$(brew --prefix)/bin/chiltuipa" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID"
       - name: Commit
         if: steps.rel.outputs.new == 'yes'
         run: |
