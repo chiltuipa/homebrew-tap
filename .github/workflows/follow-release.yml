@@ -52,7 +52,8 @@ jobs:
           [ -n "$sum" ] || { echo "no sum for $file in SHA256SUMS"; exit 1; }
           echo "$sum  $file" | shasum -a 256 -c -
           sed -i '' -e "s#releases/download/v[^/]*/chiltuipa-[^\"]*-macos-arm64.tar.gz#releases/download/$tag/$file#" \
-                    -e "s#sha256 \"[0-9a-f]*\"#sha256 \"$sum\"#" Formula/chiltuipa.rb
+                    -e "s#sha256 \"[0-9a-f]*\"#sha256 \"$sum\"#" \
+                    -e '/^  revision [0-9]*$/d' Formula/chiltuipa.rb  # a new version starts without a revision
           rm -f SHA256SUMS "$file"
           git diff
           # Homebrew clones the tap, so it sees only what is committed. Published is it after the tests.
