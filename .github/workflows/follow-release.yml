@@ -1,0 +1,58 @@
+name: follow release
+# Keeps the formula on the newest chiltuipa release, as part of every release:
+# each hour (and on demand) it reads the latest release, and when it is newer than the formula,
+# it points the formula at the new macOS file, checks its sum, installs and tests it from this
+# tap on macOS, and only then commits. No token from another repository is needed.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: follow-release
+  cancel-in-progress: false
+jobs:
+  follow:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/chiltuipa/chiltuipa/releases/latest -q .tag_name)
+          ver=${tag#v}
+          have=$(sed -n 's#.*/releases/download/v\([^/]*\)/.*#\1#p' Formula/chiltuipa.rb)
+          echo "tag=$tag ver=$ver formula=$have"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          if [ "$ver" = "$have" ]; then echo "new=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          file="chiltuipa-$ver-macos-arm64.tar.gz"
+          gh release download "$tag" -R chiltuipa/chiltuipa -p SHA256SUMS -p "$file"
+          sum=$(awk -v f="$file" '$2==f || $2=="*"f {print $1}' SHA256SUMS)
+          [ -n "$sum" ] || { echo "no sum for $file in SHA256SUMS"; exit 1; }
+          echo "$sum  $file" | shasum -a 256 -c -
+          sed -i '' -e "s#releases/download/v[^/]*/chiltuipa-[^\"]*-macos-arm64.tar.gz#releases/download/$tag/$file#" \
+                    -e "s#sha256 \"[0-9a-f]*\"#sha256 \"$sum\"#" Formula/chiltuipa.rb
+          rm -f SHA256SUMS "$file"
+          git diff
+          echo "new=yes" >> "$GITHUB_OUTPUT"
+      - name: Install and test the new formula from this tap
+        if: steps.rel.outputs.new == 'yes'
+        run: |
+          set -euo pipefail
+          brew tap chiltuipa/tap "$GITHUB_WORKSPACE"
+          brew install chiltuipa/tap/chiltuipa
+          brew test chiltuipa/tap/chiltuipa
+          chiltuipa --version | grep -F "chiltuipa ${{ steps.rel.outputs.ver }}"
+          codesign --verify --strict --verbose=2 "$(brew --prefix)/bin/chiltuipa"
+          spctl --assess --type execute --verbose=2 "$(brew --prefix)/bin/chiltuipa"
+      - name: Commit
+        if: steps.rel.outputs.new == 'yes'
+        run: |
+          git config user.name "chiltuipa release bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chiltuipa ${{ steps.rel.outputs.ver }}"
+          git push
