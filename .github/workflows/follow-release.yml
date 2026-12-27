@@ -2,11 +2,17 @@ name: follow release
 # Keeps the formula on the newest chiltuipa release, as part of every release:
 # each hour (and on demand) it reads the latest release, and when it is newer than the formula,
 # it points the formula at the new macOS file, checks its sum, installs and tests it from this
-# tap on macOS, and only then commits. No token from another repository is needed.
+# tap on macOS, and only then publishes it. No token from another repository is needed.
+# A rehearsal (by hand, input "rehearse") starts from an older formula, goes the same way and publishes nothing.
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      rehearse:
+        description: Go through a whole update from an older formula, publish nothing
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -17,6 +23,17 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Who commits
+        run: |
+          git config user.name "chiltuipa release bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Rehearsal, an older formula
+        if: inputs.rehearse
+        run: |
+          set -euo pipefail
+          sed -i '' -e 's#releases/download/v[^/]*/chiltuipa-[^"]*-macos-arm64.tar.gz#releases/download/v0.0.1/chiltuipa-0.0.1-macos-arm64.tar.gz#' \
+                    -e 's#sha256 "[0-9a-f]*"#sha256 "0000000000000000000000000000000000000000000000000000000000000000"#' Formula/chiltuipa.rb
+          git commit -am "rehearsal: an older formula"
       - name: Newest release
         id: rel
         env:
@@ -38,6 +55,8 @@ jobs:
                     -e "s#sha256 \"[0-9a-f]*\"#sha256 \"$sum\"#" Formula/chiltuipa.rb
           rm -f SHA256SUMS "$file"
           git diff
+          # Homebrew clones the tap, so it sees only what is committed. Published is it after the tests.
+          git commit -am "chiltuipa $ver"
           echo "new=yes" >> "$GITHUB_OUTPUT"
       - name: Install and test the new formula from this tap
         if: steps.rel.outputs.new == 'yes'
@@ -49,10 +68,6 @@ jobs:
           chiltuipa --version | grep -F "chiltuipa ${{ steps.rel.outputs.ver }}"
           codesign --verify --strict --verbose=2 "$(brew --prefix)/bin/chiltuipa"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$(brew --prefix)/bin/chiltuipa" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID"
-      - name: Commit
-        if: steps.rel.outputs.new == 'yes'
-        run: |
-          git config user.name "chiltuipa release bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chiltuipa ${{ steps.rel.outputs.ver }}"
-          git push
+      - name: Publish
+        if: steps.rel.outputs.new == 'yes' && !inputs.rehearse
+        run: git push
