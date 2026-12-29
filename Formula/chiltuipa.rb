@@ -1,8 +1,8 @@
 class Chiltuipa < Formula
   desc "Terminal interface for the Chilpa music player"
   homepage "https://chiltuipa.com"
-  url "https://github.com/chiltuipa/chiltuipa/releases/download/v0.4.4/chiltuipa-0.4.4-macos-arm64.tar.gz"
-  sha256 "06dc4808d18b268f4fdafd00208b80a0e3518708df49643b1ecc86a8a9533e8a"
+  url "https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.0/chiltuipa-0.5.0-macos-arm64.tar.gz"
+  sha256 "bc118f8f05b165c6931d8b1205b35751c1a2a013ee43106af6d494ff780ac1d6"
   license "MIT"
 
   depends_on arch: :arm64
